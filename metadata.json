@@ -1,0 +1,7 @@
+{
+  "name": "Industries Accounts Center - Certificate Portal",
+  "description": "A professional certificate verification and download portal for student of Industries Accounts Center.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
