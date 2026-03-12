@@ -4,9 +4,10 @@ export interface Student {
   name: string;
   registrationNo: string;
   certificateNo: string;
-  course: string;
-  issueDate: string;
+  course?: string;
+  issueDate?: string;
   certificateData: string; // Base64 encoded file (PDF or Image)
+  fileType?: string; // 'application/pdf' or 'image/png' etc.
 }
 
 export interface AdminSettings {

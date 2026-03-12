@@ -113,18 +113,29 @@ const StudentPortal: React.FC<StudentPortalProps> = ({ students }) => {
       {foundStudent && (
         <div className="bg-white rounded-2xl shadow-xl p-8 border border-green-100 animate-in fade-in slide-in-from-bottom-4 duration-500">
           <div className="flex flex-col md:flex-row gap-8 items-center">
-            <div className="w-full md:w-1/3 flex flex-col items-center gap-4">
+            <div className="w-full md:w-1/2 flex flex-col items-center gap-4">
                {foundStudent.certificateData ? (
-                 <div className="relative group cursor-zoom-in">
-                    <img 
-                      src={foundStudent.certificateData} 
-                      alt="Certificate Preview" 
-                      className="w-full rounded-lg shadow-md border border-slate-200"
-                    />
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-lg">
-                       <span className="text-white font-medium flex items-center gap-2"><Search size={18} /> Preview</span>
-                    </div>
-                 </div>
+                 foundStudent.certificateData.startsWith('data:application/pdf') ? (
+                   <div className="w-full h-64 md:h-96 border border-slate-200 rounded-lg overflow-hidden bg-slate-50 flex flex-col items-center justify-center">
+                     <FileText size={48} className="text-indigo-300 mb-4" />
+                     <p className="text-slate-600 font-medium mb-4">PDF Document</p>
+                     <a 
+                       href={foundStudent.certificateData} 
+                       download={`Certificate_${foundStudent.certificateNo}.pdf`}
+                       className="px-4 py-2 bg-indigo-100 text-indigo-700 rounded-lg font-semibold hover:bg-indigo-200 transition-colors"
+                     >
+                       Download PDF to View
+                     </a>
+                   </div>
+                 ) : (
+                   <div className="relative group cursor-zoom-in">
+                      <img 
+                        src={foundStudent.certificateData} 
+                        alt="Certificate Preview" 
+                        className="w-full rounded-lg shadow-md border border-slate-200"
+                      />
+                   </div>
+                 )
                ) : (
                  <div className="w-full h-48 bg-slate-100 rounded-lg flex items-center justify-center text-slate-400 italic text-sm">
                    Preview Not Available
@@ -132,86 +143,43 @@ const StudentPortal: React.FC<StudentPortalProps> = ({ students }) => {
                )}
             </div>
             
-            <div className="flex-1 space-y-4">
+            <div className="flex-1 space-y-6">
               <div className="flex justify-between items-start">
                 <div>
                   <h3 className="text-2xl font-bold text-slate-800">{foundStudent.name}</h3>
-                  <p className="text-indigo-600 font-semibold">{foundStudent.course}</p>
                 </div>
-                <button onClick={() => setFoundStudent(null)} className="text-slate-400 hover:text-slate-600 p-1">
-                  <X size={20} />
+                <button onClick={() => setFoundStudent(null)} className="text-slate-400 hover:text-rose-600 p-1 transition-colors">
+                  <X size={24} />
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-sm bg-slate-50 p-6 rounded-xl border border-slate-100">
                 <div>
-                  <p className="text-slate-500">Registration No.</p>
-                  <p className="font-bold text-slate-800">{foundStudent.registrationNo}</p>
+                  <p className="text-slate-500 uppercase tracking-wider text-xs font-bold mb-1">Registration No.</p>
+                  <p className="font-mono text-lg text-slate-800">{foundStudent.registrationNo}</p>
                 </div>
                 <div>
-                  <p className="text-slate-500">Certificate No.</p>
-                  <p className="font-bold text-slate-800">{foundStudent.certificateNo}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500">Issue Date</p>
-                  <p className="font-bold text-slate-800">{new Date(foundStudent.issueDate).toLocaleDateString()}</p>
+                  <p className="text-slate-500 uppercase tracking-wider text-xs font-bold mb-1">Certificate No.</p>
+                  <p className="font-mono text-lg text-indigo-700 font-bold">{foundStudent.certificateNo}</p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-4 pt-4">
+              <div className="flex flex-wrap gap-4 pt-2">
                 <a 
                   href={foundStudent.certificateData} 
-                  download={`Certificate_${foundStudent.certificateNo}.png`}
-                  className="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-6 py-3 bg-green-600 hover:bg-green-700 text-white font-bold rounded-lg transition-colors shadow-md"
+                  download={`Certificate_${foundStudent.certificateNo}${foundStudent.certificateData?.startsWith('data:application/pdf') ? '.pdf' : '.png'}`}
+                  className="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-6 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition-colors shadow-lg shadow-emerald-200"
                 >
                   <Download size={20} />
-                  Download
+                  Download Original
                 </a>
-                <button 
-                  onClick={handlePrint}
-                  className="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-6 py-3 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg transition-colors shadow-md"
-                >
-                  <Printer size={20} />
-                  Print
-                </button>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Hidden Print-only Template */}
-      {foundStudent && (
-        <div className="hidden print-only fixed inset-0 bg-white z-[9999] p-10">
-           <div className="w-full h-full border-[20px] border-double border-indigo-900 p-8 flex flex-col items-center justify-between relative">
-              <div className="text-center space-y-4 w-full">
-                <h1 className="text-5xl font-serif text-indigo-900 font-bold tracking-tight">INDUSTRIES ACCOUNTS CENTER</h1>
-                <p className="text-xl text-slate-700 uppercase tracking-widest border-t border-b border-indigo-200 py-2 inline-block px-10">Professional Excellence Certificate</p>
-              </div>
-
-              <div className="text-center space-y-8 my-auto">
-                <p className="text-2xl text-slate-600 italic">This is to certify that</p>
-                <h2 className="text-6xl font-serif text-indigo-800 font-bold underline decoration-indigo-200 underline-offset-8">{foundStudent.name}</h2>
-                <p className="text-2xl text-slate-600">has successfully completed the training program in</p>
-                <h3 className="text-4xl font-bold text-slate-800 uppercase tracking-wide">{foundStudent.course}</h3>
-              </div>
-
-              <div className="w-full flex justify-between items-end mt-12 px-10">
-                <div className="text-center border-t border-slate-300 pt-4 w-48">
-                  <p className="text-sm font-bold text-slate-800">Director Signature</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-sm font-medium text-slate-500 uppercase">Regd. Certificate No:</p>
-                  <p className="text-lg font-bold text-indigo-900">{foundStudent.certificateNo}</p>
-                </div>
-                <div className="text-center border-t border-slate-300 pt-4 w-48">
-                  <p className="text-sm font-bold text-slate-800">Issue Date</p>
-                  <p className="text-sm text-slate-600">{new Date(foundStudent.issueDate).toLocaleDateString()}</p>
-                </div>
-              </div>
-           </div>
-        </div>
-      )}
+      {/* Print template removed as users download the uploaded file directly */}
     </div>
   );
 };

@@ -25,9 +25,10 @@ const App: React.FC = () => {
     try {
       await addStudent(student);
       setStudents(prev => [student, ...prev]);
-    } catch (error) {
+      return true;
+    } catch (error: any) {
       console.error('Error adding student:', error);
-      alert('Failed to add student to database.');
+      return error.message || String(error);
     }
   };
 
@@ -35,9 +36,9 @@ const App: React.FC = () => {
     try {
       await deleteStudent(id);
       setStudents(prev => prev.filter(s => s.id !== id));
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error deleting student:', error);
-      alert('Failed to delete student from database.');
+      alert(`Failed to delete student from database. Error: ${error.message || error}`);
     }
   };
 

@@ -6,25 +6,26 @@ import { getAdminSettings, saveAdminSettings, checkSupabaseConnection } from '..
 
 interface AdminDashboardProps {
   students: Student[];
-  onAddStudent: (student: Student) => void;
+  onAddStudent: (student: Student) => Promise<boolean | string> | void;
   onDeleteStudent: (id: string) => void;
 }
 
 const AdminDashboard: React.FC<AdminDashboardProps> = ({ students, onAddStudent, onDeleteStudent }) => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [newStudent, setNewStudent] = useState<Partial<Student>>({
     name: '',
     registrationNo: '',
     certificateNo: '',
-    course: '',
-    issueDate: new Date().toISOString().split('T')[0],
-    certificateData: ''
+    certificateData: '',
+    fileType: ''
   });
 
   const [settings, setSettings] = useState<AdminSettings>({ username: 'admin', passwordHash: 'admin123' });
   const [showSettings, setShowSettings] = useState(false);
   const [passMsg, setPassMsg] = useState('');
+  const [submitError, setSubmitError] = useState('');
   const [isConnected, setIsConnected] = useState<boolean | null>(null);
   const [connError, setConnError] = useState<string | null>(null);
 
@@ -53,29 +54,46 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ students, onAddStudent,
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (file.size > 1 * 1024 * 1024) {
+        setSubmitError("File size must be less than 1MB. Please compress your file.");
+        return;
+      }
+      setSubmitError('');
       const reader = new FileReader();
       reader.onloadend = () => {
-        setNewStudent(prev => ({ ...prev, certificateData: reader.result as string }));
+        setNewStudent(prev => ({ 
+          ...prev, 
+          certificateData: reader.result as string,
+          fileType: file.type
+        }));
       };
       reader.readAsDataURL(file);
     }
   };
 
-  const handleAddStudent = (e: React.FormEvent) => {
+  const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newStudent.name && newStudent.certificateNo && newStudent.registrationNo) {
+    setSubmitError('');
+    if (newStudent.name && newStudent.certificateNo && newStudent.registrationNo && newStudent.certificateData) {
+      setIsSubmitting(true);
       const student: Student = {
         id: Date.now().toString(),
         name: newStudent.name!,
         registrationNo: newStudent.registrationNo!,
         certificateNo: newStudent.certificateNo!,
-        course: newStudent.course!,
-        issueDate: newStudent.issueDate!,
         certificateData: newStudent.certificateData!
       };
-      onAddStudent(student);
-      setNewStudent({ name: '', registrationNo: '', certificateNo: '', course: '', issueDate: new Date().toISOString().split('T')[0], certificateData: '' });
-      setShowAddForm(false);
+      const success = await onAddStudent(student);
+      setIsSubmitting(false);
+      
+      if (success === true) {
+        setNewStudent({ name: '', registrationNo: '', certificateNo: '', certificateData: '', fileType: '' });
+        setShowAddForm(false);
+      } else {
+        setSubmitError(`Database error: ${success}`);
+      }
+    } else {
+      setSubmitError("Please fill all required fields and upload a certificate.");
     }
   };
 
@@ -101,12 +119,13 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ students, onAddStudent,
   const stats = {
     total: students.length,
     recent: students.filter(s => {
-      const issueDate = new Date(s.issueDate);
+      // Since issueDate is removed, we can use the ID (which is a timestamp) to find recent ones
+      const createdAt = new Date(parseInt(s.id));
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-      return issueDate > thirtyDaysAgo;
+      return createdAt > thirtyDaysAgo;
     }).length,
-    courses: new Set(students.map(s => s.course)).size
+    courses: new Set(students.map(s => s.course).filter(Boolean)).size || 0
   };
 
   return (
@@ -185,8 +204,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ students, onAddStudent,
             <Award size={24} />
           </div>
           <div>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Active Courses</p>
-            <p className="text-2xl font-bold text-slate-900 font-mono">{stats.courses}</p>
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Certificates Issued</p>
+            <p className="text-2xl font-bold text-slate-900 font-mono">{stats.total}</p>
           </div>
         </div>
         <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4">
@@ -242,6 +261,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ students, onAddStudent,
       {showAddForm && (
         <div className="bg-white p-8 rounded-2xl shadow-xl border border-indigo-100 animate-in slide-in-from-top-4 duration-300">
           <h3 className="text-xl font-bold text-slate-800 mb-6">Register New Certificate</h3>
+          {submitError && (
+            <div className="mb-6 p-4 bg-rose-50 border border-rose-100 text-rose-700 rounded-lg flex items-center gap-3">
+              <AlertCircle size={20} />
+              <p className="text-sm font-medium">{submitError}</p>
+            </div>
+          )}
           <form onSubmit={handleAddStudent} className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-2">
               <label className="text-sm font-medium text-slate-700 block">Student Name</label>
@@ -250,26 +275,6 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ students, onAddStudent,
                 value={newStudent.name}
                 onChange={(e) => setNewStudent({...newStudent, name: e.target.value})}
                 placeholder="Full Name"
-                className="w-full px-4 py-3 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-700 block">Course Name</label>
-              <input 
-                type="text" required
-                value={newStudent.course}
-                onChange={(e) => setNewStudent({...newStudent, course: e.target.value})}
-                placeholder="e.g. Advanced Accounts & GST"
-                className="w-full px-4 py-3 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-700 block">Certificate Number</label>
-              <input 
-                type="text" required
-                value={newStudent.certificateNo}
-                onChange={(e) => setNewStudent({...newStudent, certificateNo: e.target.value})}
-                placeholder="IAC-XXXX"
                 className="w-full px-4 py-3 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
@@ -284,26 +289,27 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ students, onAddStudent,
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-700 block">Certificate Issue Date</label>
+              <label className="text-sm font-medium text-slate-700 block">Certificate Number</label>
               <input 
-                type="date" required
-                value={newStudent.issueDate}
-                onChange={(e) => setNewStudent({...newStudent, issueDate: e.target.value})}
+                type="text" required
+                value={newStudent.certificateNo}
+                onChange={(e) => setNewStudent({...newStudent, certificateNo: e.target.value})}
+                placeholder="IAC-XXXX"
                 className="w-full px-4 py-3 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-700 block">Certificate File (Scan)</label>
+              <label className="text-sm font-medium text-slate-700 block">Certificate File (Image or PDF)</label>
               <div className="relative border-2 border-dashed border-slate-200 rounded-lg p-3 hover:border-indigo-300 transition-colors">
                 <input 
-                  type="file" 
-                  accept="image/*"
+                  type="file" required
+                  accept="image/*,application/pdf"
                   onChange={handleFileUpload}
                   className="absolute inset-0 opacity-0 cursor-pointer"
                 />
                 <div className="flex items-center gap-3 text-slate-500">
                   <FileUp size={20} />
-                  <span>{newStudent.certificateData ? 'File Selected ✓' : 'Upload certificate image...'}</span>
+                  <span className="truncate">{newStudent.certificateData ? 'File Selected ✓' : 'Upload certificate (Max 1MB)...'}</span>
                 </div>
               </div>
             </div>
@@ -312,14 +318,16 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ students, onAddStudent,
                 type="button" 
                 onClick={() => setShowAddForm(false)}
                 className="px-6 py-2 text-slate-600 font-bold"
+                disabled={isSubmitting}
               >
                 Cancel
               </button>
               <button 
                 type="submit"
-                className="px-8 py-2 bg-indigo-600 text-white font-bold rounded-lg shadow-lg"
+                disabled={isSubmitting}
+                className="px-8 py-2 bg-indigo-600 text-white font-bold rounded-lg shadow-lg disabled:opacity-70"
               >
-                Save Record
+                {isSubmitting ? 'Saving...' : 'Save Record'}
               </button>
             </div>
           </form>
@@ -351,8 +359,6 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ students, onAddStudent,
                 <th className="px-6 py-4 font-bold">Student Identity</th>
                 <th className="px-6 py-4 font-bold">Reg Number</th>
                 <th className="px-6 py-4 font-bold">Cert Number</th>
-                <th className="px-6 py-4 font-bold">Course Details</th>
-                <th className="px-6 py-4 font-bold">Issue Date</th>
                 <th className="px-6 py-4 font-bold text-right">Actions</th>
               </tr>
             </thead>
@@ -379,18 +385,6 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ students, onAddStudent,
                     <span className="px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-md text-[10px] font-bold font-mono border border-indigo-100">
                       {student.certificateNo}
                     </span>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      <BookOpen size={14} className="text-slate-400" />
-                      <span className="text-xs text-slate-700 font-medium">{student.course}</span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      <Calendar size={14} className="text-slate-400" />
-                      <span className="text-xs text-slate-600">{new Date(student.issueDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</span>
-                    </div>
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">

@@ -13,24 +13,33 @@ const DEFAULT_ADMIN: AdminSettings = {
 const mapToStudent = (row: any): Student => ({
   id: row.id,
   name: row.name,
-  // Handle both snake_case (DB) and camelCase (Legacy/LocalStorage)
-  registrationNo: row.registration_no || row.registrationNo || row.dob || '', // Fallback to dob for old records if needed
-  certificateNo: row.certificate_no || row.certificateNo || '',
+  // Handle both snake_case (DB) and camelCase/lowercase (Legacy/LocalStorage)
+  registrationNo: row.registration_no || row.registrationno || row.registrationNo || row.dob || '', 
+  certificateNo: row.certificate_no || row.certificateno || row.certificateNo || '',
   course: row.course,
   issueDate: row.issue_date || row.issueDate || '',
   certificateData: row.certificate_data || row.certificateData || ''
 });
 
 // Helper to map Student (camelCase) to DB row (snake_case)
-const mapToDbStudent = (student: Student) => ({
-  id: student.id,
-  name: student.name,
-  registration_no: student.registrationNo,
-  certificate_no: student.certificateNo,
-  course: student.course,
-  issue_date: student.issueDate,
-  certificate_data: student.certificateData
-});
+const mapToDbStudent = (student: Student) => {
+  const dbObj: any = {
+    id: student.id,
+    name: student.name,
+    registration_no: student.registrationNo,
+    certificate_no: student.certificateNo,
+    course: student.course || 'N/A', // Fallback to bypass NOT NULL constraint if SQL wasn't run
+    issue_date: student.issueDate || new Date().toISOString().split('T')[0], // Fallback to bypass NOT NULL constraint
+  };
+  
+  // Try to send both formats to avoid schema cache errors if one is missing
+  // Supabase will ignore columns that don't exist if we don't strictly type it, 
+  // but actually it throws an error if we send a non-existent column.
+  // Let's use the snake_case one, but we will ask the user to run the SQL query.
+  dbObj.certificate_data = student.certificateData;
+  
+  return dbObj;
+};
 
 // Helper to map DB row to AdminSettings
 const mapToAdminSettings = (row: any): AdminSettings => ({
@@ -95,7 +104,9 @@ export const saveStudents = async (students: Student[]) => {
 export const addStudent = async (student: Student) => {
   const dbStudent = mapToDbStudent(student);
   const { error } = await supabase.from('students').insert([dbStudent]);
-  if (error) throw error;
+  if (error) {
+    throw new Error(`${error.message} (Details: ${error.details || 'none'}, Hint: ${error.hint || 'none'})`);
+  }
 };
 
 export const deleteStudent = async (id: string) => {
